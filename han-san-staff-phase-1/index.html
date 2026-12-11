@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>HAN‑SAN Staff</title>
+<style>
+* ,*::before,*::after{box-sizing:border-box}
+body{margin:0;font-family:'Helvetica Neue',Arial,sans-serif;background:#f5f7fa;color:#212529;font-size:16px}
+header{position:fixed;top:0;left:0;right:0;height:56px;background:#1f4f85;color:#fff;display:flex;align-items:center;padding:0 8px;z-index:10}
+header select{font-size:16px;background:#fff;color:#212529;border:none;padding:4px 8px;border-radius:4px}
+#appTitle{flex:1;text-align:center;font-weight:600;font-size:20px}
+#monthSel{margin-left:auto}
+main{padding-top:56px;padding-bottom:56px;max-width:375px;margin:auto}
+.tabbar{position:fixed;bottom:0;left:0;right:0;height:56px;background:#fff;border-top:1px solid #ced4da;display:flex;z-index:10}
+.tab{flex:1;text-align:center;padding:8px 0;font-size:14px;color:#212529;cursor:pointer}
+.tab.active{background:#4a90e2;color:#fff}
+.card{background:#fff;border-radius:8px;padding:12px;margin:8px;box-shadow:0 1px 3px rgba(0,0,0,0.1)}
+input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid #ced4da;border-radius:4px;margin-top:4px}
+button{min-height:40px;background:#4a90e2;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-weight:500;cursor:pointer}
+.error{color:#d9534f;font-size:14px;margin-top:4px}
+.table{width:100%;border-collapse:collapse}
+.table th{background:#e9ecef;padding:8px;text-align:left}
+.table td{padding:8px;border-top:1px solid #dee2e6}
+@media (max-width:767px){.table tr{display:block;margin-bottom:8px}
+.table td{display:flex;justify-content:space-between}
+.table td::before{content:attr(data-label);font-weight:500}}
+</style>
+<meta name="aiaf-version" content="v1 · 11 Dec 2026"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f4f85"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HAN-SAN Staff Phase 1"></head>
+<body>
+<header>
+<select id="branchSel"></select>
+<div id="appTitle">HAN‑SAN Staff</div>
+<select id="monthSel"></select>
+</header>
+<main id="content"></main>
+<div class="tabbar">
+<div class="tab active" data-tab="staff">Shaqaale</div>
+<div class="tab" data-tab="leave">Fasax</div>
+<div class="tab" data-tab="sales">Iib</div>
+<div class="tab" data-tab="report">Warbixin</div>
+</div>
+<script>
+const STORAGE_KEY='hansan_v1'
+function escapeHtml(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"})[c])}
+let data={branches:['Xero Awr','Borama','Ibrahim Dheere'],staff:[],leaves:[],targets:[],sales:[]}
+try{const raw=localStorage.getItem(STORAGE_KEY);if(raw){data=JSON.parse(raw)}}catch(e){}
+function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(data))}
+function allowedBranches(){var me=window.__aiafMe;return(me&&me.role==='staff')?(me.branches||[]):null}
+function renderBranchSelector(){const sel=document.getElementById('branchSel');sel.innerHTML=''
+const allowed=allowedBranches()
+const list=allowed===null?data.branches:allowed.filter(b=>data.branches.includes(b))
+if(list.length===0){const opt=document.createElement('option');opt.textContent='Main';sel.appendChild(opt)}
+list.forEach(b=>{const o=document.createElement('option');o.value=b;o.textContent=b;sel.appendChild(o)})
+if(!list.includes(sel.value)) sel.value=list[0]||''
+}
+function renderMonthSelector(){const sel=document.getElementById('monthSel');sel.innerHTML=''
+const now=new Date();const cur=now.toISOString().slice(0,7)
+for(let i=-2;i<=2;i++){
+ const d=new Date(now.getFullYear(),now.getMonth()+i,1)
+ const val=d.toISOString().slice(0,7)
+ const opt=document.createElement('option');opt.value=val;opt.textContent=val;sel.appendChild(opt)
+}
+sel.value=cur
+}
+function init(){renderBranchSelector();renderMonthSelector();loadTab('staff')}
+function loadTab(name){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name))
+if(name==='staff')showStaff()
+else if(name==='leave')showLeave()
+else if(name==='sales')showSales()
+else if(name==='report')showReport()
+}
+function showStaff(){const c=document.getElementById('content');c.innerHTML=''
+const card=document.createElement('div');card.className='card'
+card.innerHTML=`<h2 style="font-size:20px;font-weight:600">Add Staff</h2>
+<label>Name<input id="stName"></label>
+<div id="errName" class="error"></div>
+<label>Phone<input id="stPhone"></label>
+<label>Role<input id="stRole"></label>
+<label>Salary USD<input id="stSalary" type="number" step="0.01"></label>
+<div id="errSalary" class="error"></div>
+<button id="addSt">Add</button>`
+c.appendChild(card)
+document.getElementById('addSt').onclick=()=>{const name=document.getElementById('stName').value.trim();const phone=document.getElementById('stPhone').value.trim();const role=document.getElementById('stRole').value.trim();const salary=parseFloat(document.getElementById('stSalary').value);let ok=true;document.getElementById('errName').textContent='';document.getElementById('errSalary').textContent=''
+if(!name){document.getElementById('errName').textContent='Name required';ok=false}
+if(isNaN(salary)||salary<=0){document.getElementById('errSalary').textContent='Salary >0';ok=false}
+if(!ok) return
+const branch=document.getElementById('branchSel').value
+if(data.staff.some(s=>s.branch===branch && s.name.toLowerCase()===name.toLowerCase())){alert('Duplicate name in branch');return}
+const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)
+data.staff.push({id,branch,name,phone,role,salary:salary.toFixed(2)})
+save();renderStaffList()}
+function renderStaffList(){let list=document.getElementById('staffList');if(list){list.remove()}
+list=document.createElement('div');list.id='staffList'
+const branch=document.getElementById('branchSel').value
+const filtered=data.staff.filter(s=>s.branch===branch)
+filtered.forEach(s=>{const div=document.createElement('div');div.className='card';div.innerHTML=`<strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.role)})<br>Salary: $${s.salary}<br><button data-id="${s.id}" class="editSt">Edit</button> <button data-id="${s.id}" class="delSt">Del</button>`
+list.appendChild(div)})
+c.appendChild(list)
+list.addEventListener('click',e=>{if(e.target.classList.contains('delSt')){if(confirm('Delete?')){const id=e.target.dataset.id;data.staff=data.staff.filter(s=>s.id!==id);save();renderStaffList()}}})
+}
+renderStaffList()
+}
+function showLeave(){const c=document.getElementById('content');c.innerHTML=''
+const card=document.createElement('div');card.className='card'
+card.innerHTML=`<h2 style="font-size:20px;font-weight:600">Add Leave</h2>
+<label>Staff<select id="lvStaff"></select></label>
+<label>Type<select id="lvType"><option>Annual</option><option>Sick</option><option>Other</option></select></label>
+<label>Start<input id="lvStart" type="date"></label>
+<label>End<input id="lvEnd" type="date"></label>
+<div id="errDates" class="error"></div>
+<label>Note<textarea id="lvNote"></textarea></label>
+<button id="addLv">Add</button>`
+c.appendChild(card)
+populateStaffOptions('lvStaff')
+document.getElementById('addLv').onclick=()=>{const staffId=document.getElementById('lvStaff').value;const type=document.getElementById('lvType').value;const start=document.getElementById('lvStart').value;const end=document.getElementById('lvEnd').value;const note=document.getElementById('lvNote').value.trim();let ok=true;document.getElementById('errDates').textContent=''
+if(!start||!end||end<start){document.getElementById('errDates').textContent='Invalid dates';ok=false}
+if(!ok) return
+const days=(new Date(end)-new Date(start))/86400000+1
+const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)
+data.leaves.push({id,staffId,type,start,end,days,note})
+save();renderLeaveList()}
+function renderLeaveList(){let lst=document.getElementById('leaveList');if(lst) lst.remove()
+lst=document.createElement('div');lst.id='leaveList'
+const branch=document.getElementById('branchSel').value
+const filtered=data.leaves.filter(l=>{const st=data.staff.find(s=>s.id===l.staffId);return st&&st.branch===branch})
+filtered.forEach(l=>{const st=data.staff.find(s=>s.id===l.staffId)||{};const div=document.createElement('div');div.className='card';div.innerHTML=`${escapeHtml(st.name||'')}: ${escapeHtml(l.type)} ${l.days} days (${l.start}→${l.end}) <button data-id="${l.id}" class="delLv">Del</button>`
+lst.appendChild(div)})
+c.appendChild(lst)
+lst.addEventListener('click',e=>{if(e.target.classList.contains('delLv')){if(confirm('Delete?')){const id=e.target.dataset.id;data.leaves=data.leaves.filter(l=>l.id!==id);save();renderLeaveList()}}})
+}
+renderLeaveList()
+function populateStaffOptions(selId){const sel=document.getElementById(selId);sel.innerHTML=''
+const branch=document.getElementById('branchSel').value
+const filtered=data.staff.filter(s=>s.branch===branch)
+filtered.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;sel.appendChild(o)})
+}
+}
+function showSales(){const c=document.getElementById('content');c.innerHTML=''
+const card=document.createElement('div');card.className='card'
+card.innerHTML=`<h2 style="font-size:20px;font-weight:600">Set Target</h2>
+<label>Staff<select id="tgStaff"></select></label>
+<label>Target USD<input id="tgAmt" type="number" step="0.01"></label>
+<div id="errTg" class="error"></div>
+<button id="setTg">Set</button>
+<hr>
+<h2 style="font-size:20px;font-weight:600">Add Sale</h2>
+<label>Staff<select id="slStaff"></select></label>
+<label>Date<input id="slDate" type="date"></label>
+<label>Amount USD<input id="slAmt" type="number" step="0.01"></label>
+<div id="errSl" class="error"></div>
+<button id="addSl">Add</button>
+<hr>
+<div id="summary"></div>`
+c.appendChild(card)
+populateStaffOptions('tgStaff')
+populateStaffOptions('slStaff')
+document.getElementById('setTg').onclick=()=>{const staffId=document.getElementById('tgStaff').value;const amt=parseFloat(document.getElementById('tgAmt').value);if(isNaN(amt)||amt<=0){document.getElementById('errTg').textContent='Target >0';return}document.getElementById('errTg').textContent=''
+const month=document.getElementById('monthSel').value
+let rec=data.targets.find(t=>t.staffId===staffId&&t.month===month)
+if(rec){rec.amount=amt.toFixed(2)}else{data.targets.push({staffId,month,amount:amt.toFixed(2)})}
+save();renderSummary()}
+document.getElementById('addSl').onclick=()=>{const staffId=document.getElementById('slStaff').value;const date=document.getElementById('slDate').value;const amt=parseFloat(document.getElementById('slAmt').value);if(!date||isNaN(amt)||amt<=0){document.getElementById('errSl').textContent='Valid date & amount';return}document.getElementById('errSl').textContent=''
+const month=document.getElementById('monthSel').value
+const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)
+data.sales.push({id,staffId,month,date,amount:amt.toFixed(2)})
+save();renderSummary()}
+function renderSummary(){const sum=document.getElementById('summary');sum.innerHTML=''
+const month=document.getElementById('monthSel').value
+const branch=document.getElementById('branchSel').value
+const staffInBranch=data.staff.filter(s=>s.branch===branch)
+const rows=staffInBranch.map(s=>{const tgt=data.targets.find(t=>t.staffId===s.id&&t.month===month)||{amount:'0.00'};const sales=data.sales.filter(sa=>sa.staffId===s.id&&sa.month===month).reduce((a,sa)=>a+parseFloat(sa.amount),0);const perc=tgt.amount>0?((sales/parseFloat(tgt.amount))*100).toFixed(1):0;return {name:s.name,target:tgt.amount,total:sales,perc}})
+rows.sort((a,b)=>b.perc-a.perc)
+let html='<table class="table"><tr><th>Name</th><th>Target</th><th>Sales</th><th>%</th></tr>'
+rows.forEach(r=>{html+=`<tr><td data-label="Name">${escapeHtml(r.name)}</td><td data-label="Target">$${r.target}</td><td data-label="Sales">$${r.total.toFixed(2)}</td><td data-label="%">${r.perc}%</td></tr>`})
+html+='</table>'
+sum.innerHTML=html}
+renderSummary()
+}
+function showReport(){const c=document.getElementById('content');c.innerHTML=''
+const card=document.createElement('div');card.className='card'
+card.innerHTML=`<h2 style="font-size:20px;font-weight:600">Monthly Summary</h2>
+<div id="rep"></div>
+<button id="csvBtn">Export CSV</button>
+<button id="printBtn">Print</button>`
+c.appendChild(card)
+function renderRep(){const rep=document.getElementById('rep');rep.innerHTML=''
+const month=document.getElementById('monthSel').value
+const branch=document.getElementById('branchSel').value
+const staffCount=data.staff.filter(s=>s.branch===branch).length
+const leaveDays=data.leaves.filter(l=>{const s=data.staff.find(st=>st.id===l.staffId);return s&&s.branch===branch && l.start.slice(0,7)===month}).reduce((a,l)=>a+l.days,0)
+const targetSum=data.targets.filter(t=>{const s=data.staff.find(st=>st.id===t.staffId);return s&&s.branch===branch && t.month===month}).reduce((a,t)=>a+parseFloat(t.amount),0)
+const salesSum=data.sales.filter(sa=>{const s=data.staff.find(st=>st.id===sa.staffId);return s&&s.branch===branch && sa.month===month}).reduce((a,sa)=>a+parseFloat(sa.amount),0)
+rep.innerHTML=`Staff: ${staffCount}<br>Leave days: ${leaveDays}<br>Target: $${targetSum.toFixed(2)}<br>Sales: $${salesSum.toFixed(2)}<br>Achieved: ${(targetSum?((salesSum/targetSum)*100).toFixed(1):0)}%`
+}
+renderRep()
+document.getElementById('csvBtn').onclick=()=>{let csv='Branch,Month,Staff,LeaveDays,Target,Sales\n';csv+=`${escapeHtml(document.getElementById('branchSel').value)},${document.getElementById('monthSel').value},${data.staff.filter(s=>s.branch===document.getElementById('branchSel').value).length},${data.leaves.filter(l=>{const s=data.staff.find(st=>st.id===l.staffId);return s&&s.branch===document.getElementById('branchSel').value && l.start.slice(0,7)===document.getElementById('monthSel').value}).reduce((a,l)=>a+l.days,0)},${data.targets.filter(t=>{const s=data.staff.find(st=>st.id===t.staffId);return s&&s.branch===document.getElementById('branchSel').value && t.month===document.getElementById('monthSel').value}).reduce((a,t)=>a+parseFloat(t.amount),0).toFixed(2)},${data.sales.filter(sa=>{const s=data.staff.find(st=>st.id===sa.staffId);return s&&s.branch===document.getElementById('branchSel').value && sa.month===document.getElementById('monthSel').value}).reduce((a,sa)=>a+parseFloat(sa.amount),0).toFixed(2)}\n';
+const blob=new Blob([csv],{type:'text/csv'});
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='report.csv';a.click()
+}
+document.getElementById('printBtn').onclick=()=>{window.print()}
+}
+}
+window.addEventListener('load',init)
+window.addEventListener('aiaf-me',()=>{renderBranchSelector();loadTab(document.querySelector('.tab.active').dataset.tab)})
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>loadTab(t.dataset.tab))
+</script>
+<script>try{if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}}catch(e){}</script><div id="aiaf-ver" style="text-align:center;font:11px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#9aa3ad;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px))">v1 · 11 Dec 2026</div></body>
+</html>
